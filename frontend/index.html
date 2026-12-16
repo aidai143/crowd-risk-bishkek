@@ -6,6 +6,8 @@
     <title>Crowd Risk · Бишкек</title>
     <link rel="stylesheet" href="style.css" />
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
 <body>
 <section class="hero">
@@ -24,6 +26,20 @@
     </header>
     <h1>Мониторинг плотности толпы</h1>
     <p class="hero-sub">Бишкек · оценка риска давки по камерам наблюдения</p>
+</section>
+<section class="map-card">
+    <div class="map-top">
+        <div>
+            <h2>Карта камер Бишкека</h2>
+            <p>Нажмите на точку камеры, чтобы открыть её поток и расчёт риска</p>
+        </div>
+        <div class="map-legend">
+            <span><i class="dot red"></i> Критический (70–100)</span>
+            <span><i class="dot orange"></i> Опасный (40–69)</span>
+            <span><i class="dot yellow"></i> Умеренный (0–39)</span>
+        </div>
+    </div>
+    <div id="bishkek-map"></div>
 </section>
 
 <main class="sheet">
