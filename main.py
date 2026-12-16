@@ -79,10 +79,10 @@ CAMERAS = [
 
 def get_risk_color(risk: int) -> tuple[str, str]:
     if risk >= 70:
-        return "red", "Критический риск давки"
+        return "red", "Опасно"
     if risk >= 40:
-        return "orange", "Повышенная опасность"
-    return "yellow", "Умеренный риск (наблюдение)"
+        return "orange", "Внимание"
+    return "green", "Норма"
 
 
 @app.get("/api/zones")

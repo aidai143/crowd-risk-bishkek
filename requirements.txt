@@ -1,5 +1,3 @@
-pip install fastapi uvicorn pandas
-
 fastapi
 uvicorn
 pandas

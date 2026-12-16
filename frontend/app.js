@@ -16,6 +16,10 @@ const $ = id => document.getElementById(id);
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 let crowdId = 'crowd3';
+let cameras = [];
+let currentCam = null;
+let map = null;
+const markers = {};
 let chart = null;
 let data = [];
 let playTimer = null;
@@ -231,15 +235,6 @@ $('video').addEventListener('error', () => {
     $('no-signal').classList.remove('hidden');
     showError('Не удалось открыть видео. Браузер не показывает RTSP напрямую: нужен MP4/HLS или прокси на бэкенде.');
 });
-$('cams').addEventListener('click', e => {
-    const btn = e.target.closest('.cam');
-    if (!btn) return;
-    document.querySelectorAll('.cam').forEach(b => b.classList.toggle('active', b === btn));
-    crowdId = btn.dataset.id;
-    $('cam-name').textContent = btn.textContent;
-    loadData();
-});
-
 $('btn-load').addEventListener('click', () => loadData());
 $('btn-play').addEventListener('click', () => (playTimer ? stopPlayback() : startPlayback()));
 $('speed').addEventListener('change', () => { if (playTimer) { stopPlayback(); startPlayback(); } });
@@ -247,122 +242,106 @@ $('timeline').addEventListener('input', e => { stopPlayback(); seek(+e.target.va
 ['zone_type', 'area_m2', 'window', 'children'].forEach(id => $(id).addEventListener('change', () => loadData()));
 $('docs-link').href = `${API}/docs`;
 
+const ZONE_SHORT = { square: 'Площадь', stadium: 'Стадион', stop: 'Остановка', alley: 'Аллея' };
+const FALLBACK_CAMERAS = ['crowd1', 'crowd2', 'crowd3'].map((id, i) => ({
+    id, name: `Камера ${i + 1}`, crowd_id: id, zone_type: 'alley', area_m2: 40, children: true, max_risk: null,
+}));
+
+async function loadCameras() {
+    try {
+        const res = await fetch(`${API}/api/cameras`);
+        if (!res.ok) throw new Error(res.status);
+        const list = await res.json();
+        return list.length ? list : FALLBACK_CAMERAS;
+    } catch {
+        return FALLBACK_CAMERAS;
+    }
+}
+
+function renderCamList() {
+    $('cam-list').innerHTML = cameras.map(c => {
+        const lvl = c.max_risk == null ? null : level(c.max_risk);
+        return `<li><button class="cam-item" data-id="${c.id}">
+            <span class="lvl-dot ${lvl ? 'lvl-' + lvl.cls : ''}"></span>
+            <span class="cam-info"><b>${c.name}</b><small>${ZONE_SHORT[c.zone_type] || c.zone_type} · ${c.area_m2} м²</small></span>
+            <span class="cam-risk ${lvl ? 'status-' + lvl.cls : ''}">${c.max_risk ?? '—'}</span>
+        </button></li>`;
+    }).join('');
+    $('cam-list').querySelectorAll('.cam-item').forEach(btn =>
+        btn.addEventListener('click', () => selectCamera(cameras.find(c => c.id === btn.dataset.id))));
+}
+
+function pinIcon(cam, active) {
+    const cls = cam.max_risk == null ? 'low' : level(cam.max_risk).cls;
+    return L.divIcon({
+        className: '',
+        html: `<div class="cam-pin pin-${cls}${active ? ' active' : ''}"></div>`,
+        iconSize: [18, 18],
+        iconAnchor: [9, 9],
+    });
+}
+
+function initMap() {
+    const withCoords = cameras.filter(c => c.lat != null && c.lng != null);
+    if (typeof L === 'undefined' || !withCoords.length) {
+        $('bishkek-map').classList.add('hidden');
+        return;
+    }
+    map = L.map('bishkek-map', { zoomControl: false, attributionControl: true, scrollWheelZoom: false });
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap',
+        maxZoom: 19,
+        className: 'map-tiles',
+    }).addTo(map);
+    withCoords.forEach(cam => {
+        markers[cam.id] = L.marker([cam.lat, cam.lng], { icon: pinIcon(cam, false) })
+            .addTo(map)
+            .bindTooltip(cam.name, { direction: 'top', offset: [0, -12], className: 'cam-tip' })
+            .on('click', () => selectCamera(cam));
+    });
+    const bounds = L.latLngBounds(withCoords.map(c => [c.lat, c.lng]));
+    map.fitBounds(bounds, { padding: [40, 40] });
+    window.addEventListener('load', () => { map.invalidateSize(); map.fitBounds(bounds, { padding: [40, 40] }); });
+}
+
+function selectCamera(cam) {
+    if (!cam) return;
+    currentCam = cam;
+    crowdId = cam.crowd_id;
+    $('cam-name').textContent = cam.name;
+    if ([...$('zone_type').options].some(o => o.value === cam.zone_type)) $('zone_type').value = cam.zone_type;
+    $('area_m2').value = cam.area_m2;
+    $('children').checked = Boolean(cam.children);
+    $('window').value = 15;
+    document.querySelectorAll('.cam-item').forEach(b => b.classList.toggle('active', b.dataset.id === cam.id));
+    cameras.forEach(c => markers[c.id] && markers[c.id].setIcon(pinIcon(c, c.id === cam.id)));
+    if (map && markers[cam.id] && !map.getBounds().pad(-0.1).contains(markers[cam.id].getLatLng())) map.panTo(markers[cam.id].getLatLng());
+    const q = new URLSearchParams(location.search);
+    q.set('cam', cam.id);
+    history.replaceState(null, '', `?${q}`);
+    loadData(true);
+}
+
 function applyUrlParams() {
     const q = new URLSearchParams(location.search);
-    const cam = q.get('cam');
-    const btn = cam && document.querySelector(`.cam[data-id="${cam}"]`);
-    if (btn) {
-        document.querySelectorAll('.cam').forEach(b => b.classList.toggle('active', b === btn));
-        crowdId = cam;
-        $('cam-name').textContent = btn.textContent;
-    }
     if (q.has('zone') && [...$('zone_type').options].some(o => o.value === q.get('zone'))) $('zone_type').value = q.get('zone');
     if (q.has('area')) $('area_m2').value = q.get('area');
     if (q.has('window')) $('window').value = q.get('window');
     if (q.has('children')) $('children').checked = q.get('children') !== '0';
 }
 
-function selectMapCamera(cam) {
-    crowdId = cam.crowd_id;
-    document.querySelectorAll('.cam').forEach(b => {
-        b.classList.toggle('active', b.dataset.id === cam.crowd_id);
-    });
-    $('cam-name').textContent = cam.name;
-    if ([...$('zone_type').options].some(o => o.value === cam.zone_type)) {
-        $('zone_type').value = cam.zone_type;
+(async () => {
+    await loadZones();
+    cameras = await loadCameras();
+    renderCamList();
+    initMap();
+    const q = new URLSearchParams(location.search);
+    const fromUrl = cameras.find(c => c.id === q.get('cam') || c.crowd_id === q.get('cam'));
+    const overrides = ['zone', 'area', 'window', 'children'].some(k => q.has(k));
+    selectCamera(fromUrl || cameras[0]);
+    if (overrides) {
+        applyUrlParams();
+        loadData(true);
     }
-    $('area_m2').value = cam.area_m2;
-    $('children').checked = Boolean(cam.children);
-    $('window').value = 15;
-    loadData(true);
-}
-
-async function initBishkekMap() {
-    const mapEl = document.getElementById("bishkek-map");
-    if (!mapEl || typeof L === "undefined") return [];
-
-    const map = L.map("bishkek-map").setView([42.8755, 74.5950], 13);
-
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "&copy; OpenStreetMap contributors",
-        maxZoom: 19,
-    }).addTo(map);
-
-    try {
-        const res = await fetch(`${API}/api/cameras`);
-        const cameras = await res.json();
-
-        const colorHex = { red: "#ef4444", orange: "#f97316", yellow: "#ca8a04" };
-
-        cameras.forEach((cam) => {
-            const icon = L.divIcon({
-                className: "",
-                html: `<div class="cam-pin pin-${cam.color}"></div>`,
-                iconSize: [18, 18],
-                iconAnchor: [9, 9],
-            });
-
-            const marker = L.marker([cam.lat, cam.lng], { icon }).addTo(map);
-
-            marker.bindPopup(`
-                <div style="min-width: 170px; font-family: system-ui, sans-serif;">
-                    <strong style="font-size: 14px; color: #0f172a;">${cam.name}</strong><br/>
-                    <span style="font-size: 12px; color: #64748b;">Зона: ${cam.zone_type} · ${cam.area_m2} м²</span>
-                    <div style="margin-top: 6px; font-weight: 700; color: ${colorHex[cam.color] || "#0f172a"};">
-                        Риск: ${cam.max_risk} / 100 — ${cam.status_text}
-                    </div>
-                </div>
-            `);
-
-            marker.on("click", () => selectMapCamera(cam));
-        });
-
-        return cameras;
-    } catch (err) {
-        console.error("Ошибка загрузки камер на карту:", err);
-        return [];
-    }
-}
-
-loadZones().then(applyUrlParams).then(async () => {
-    const cameras = await initBishkekMap();
-    if (cameras.length && !new URLSearchParams(location.search).has('cam')) {
-        selectMapCamera(cameras[0]);
-    } else {
-        await loadData();
-    }
-});
-
-function initSmoothCamSwitcher() {
-    const nav = document.getElementById('cams');
-    if (!nav) return;
-
-    const pill = document.createElement('span');
-    pill.className = 'cam-pill';
-    nav.prepend(pill);
-
-    const movePill = (instant = false) => {
-        const active = nav.querySelector('.cam.active');
-        if (!active) return;
-        if (instant) pill.style.transition = 'none';
-        pill.style.width = `${active.offsetWidth}px`;
-        pill.style.height = `${active.offsetHeight}px`;
-        pill.style.transform = `translate(${active.offsetLeft}px, ${active.offsetTop}px)`;
-        if (instant) {
-            pill.offsetHeight;
-            pill.style.transition = '';
-        }
-    };
-
-    movePill(true);
-    if (document.fonts) document.fonts.ready.then(() => movePill(true));
-    window.addEventListener('resize', () => movePill(true));
-
-    new MutationObserver(() => movePill(false)).observe(nav, {
-        attributes: true,
-        subtree: true,
-        attributeFilter: ['class'],
-    });
-}
-
-initSmoothCamSwitcher();
+})();
