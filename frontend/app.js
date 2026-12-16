@@ -54,7 +54,7 @@ async function loadZones() {
     $('zone_type').value = 'alley' in zones ? 'alley' : Object.keys(zones)[0];
 }
 
-async function loadData() {
+async function loadData(seekToPeak = false) {
     stopPlayback();
     const params = new URLSearchParams({
         zone_type: $('zone_type').value,
@@ -76,7 +76,16 @@ async function loadData() {
         renderChart();
         renderEvents();
         $('timeline').max = data.length - 1;
-        seek(data.length - 1);
+
+        if (seekToPeak) {
+            let peakIdx = 0;
+            data.forEach((d, idx) => {
+                if (d.risk > data[peakIdx].risk) peakIdx = idx;
+            });
+            seek(peakIdx);
+        } else {
+            seek(data.length - 1);
+        }
     } catch (e) {
         if (e instanceof TypeError) {
             setApiStatus(false);
@@ -99,6 +108,7 @@ function renderSummary() {
     $('danger-time').textContent = `${danger} с`;
     $('danger-time').className = danger ? 'status-high' : '';
 }
+
 function renderEvents() {
     const events = [];
     let prev = null;
@@ -114,6 +124,7 @@ function renderEvents() {
     list.querySelectorAll('li').forEach(li =>
         li.addEventListener('click', () => { stopPlayback(); seek(+li.dataset.t); }));
 }
+
 const bandsPlugin = {
     id: 'bands',
     beforeDraw(c) {
@@ -157,6 +168,7 @@ function renderChart() {
         plugins: [bandsPlugin],
     });
 }
+
 function seek(i) {
     if (!data.length) return;
     const d = data[i];
@@ -196,6 +208,7 @@ function stopPlayback() {
     $('rec-dot').classList.remove('on');
     $('video').pause();
 }
+
 function setVideoSource(src) {
     const v = $('video');
     v.src = src;
@@ -227,12 +240,13 @@ $('cams').addEventListener('click', e => {
     loadData();
 });
 
-$('btn-load').addEventListener('click', loadData);
+$('btn-load').addEventListener('click', () => loadData());
 $('btn-play').addEventListener('click', () => (playTimer ? stopPlayback() : startPlayback()));
 $('speed').addEventListener('change', () => { if (playTimer) { stopPlayback(); startPlayback(); } });
 $('timeline').addEventListener('input', e => { stopPlayback(); seek(+e.target.value); });
-['zone_type', 'area_m2', 'window', 'children'].forEach(id => $(id).addEventListener('change', loadData));
+['zone_type', 'area_m2', 'window', 'children'].forEach(id => $(id).addEventListener('change', () => loadData()));
 $('docs-link').href = `${API}/docs`;
+
 function applyUrlParams() {
     const q = new URLSearchParams(location.search);
     const cam = q.get('cam');
@@ -248,4 +262,107 @@ function applyUrlParams() {
     if (q.has('children')) $('children').checked = q.get('children') !== '0';
 }
 
-loadZones().then(applyUrlParams).then(loadData);
+function selectMapCamera(cam) {
+    crowdId = cam.crowd_id;
+    document.querySelectorAll('.cam').forEach(b => {
+        b.classList.toggle('active', b.dataset.id === cam.crowd_id);
+    });
+    $('cam-name').textContent = cam.name;
+    if ([...$('zone_type').options].some(o => o.value === cam.zone_type)) {
+        $('zone_type').value = cam.zone_type;
+    }
+    $('area_m2').value = cam.area_m2;
+    $('children').checked = Boolean(cam.children);
+    $('window').value = 15;
+    loadData(true);
+}
+
+async function initBishkekMap() {
+    const mapEl = document.getElementById("bishkek-map");
+    if (!mapEl || typeof L === "undefined") return [];
+
+    const map = L.map("bishkek-map").setView([42.8755, 74.5950], 13);
+
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "&copy; OpenStreetMap contributors",
+        maxZoom: 19,
+    }).addTo(map);
+
+    try {
+        const res = await fetch(`${API}/api/cameras`);
+        const cameras = await res.json();
+
+        const colorHex = { red: "#ef4444", orange: "#f97316", yellow: "#ca8a04" };
+
+        cameras.forEach((cam) => {
+            const icon = L.divIcon({
+                className: "",
+                html: `<div class="cam-pin pin-${cam.color}"></div>`,
+                iconSize: [18, 18],
+                iconAnchor: [9, 9],
+            });
+
+            const marker = L.marker([cam.lat, cam.lng], { icon }).addTo(map);
+
+            marker.bindPopup(`
+                <div style="min-width: 170px; font-family: system-ui, sans-serif;">
+                    <strong style="font-size: 14px; color: #0f172a;">${cam.name}</strong><br/>
+                    <span style="font-size: 12px; color: #64748b;">Зона: ${cam.zone_type} · ${cam.area_m2} м²</span>
+                    <div style="margin-top: 6px; font-weight: 700; color: ${colorHex[cam.color] || "#0f172a"};">
+                        Риск: ${cam.max_risk} / 100 — ${cam.status_text}
+                    </div>
+                </div>
+            `);
+
+            marker.on("click", () => selectMapCamera(cam));
+        });
+
+        return cameras;
+    } catch (err) {
+        console.error("Ошибка загрузки камер на карту:", err);
+        return [];
+    }
+}
+
+loadZones().then(applyUrlParams).then(async () => {
+    const cameras = await initBishkekMap();
+    if (cameras.length && !new URLSearchParams(location.search).has('cam')) {
+        selectMapCamera(cameras[0]);
+    } else {
+        await loadData();
+    }
+});
+
+function initSmoothCamSwitcher() {
+    const nav = document.getElementById('cams');
+    if (!nav) return;
+
+    const pill = document.createElement('span');
+    pill.className = 'cam-pill';
+    nav.prepend(pill);
+
+    const movePill = (instant = false) => {
+        const active = nav.querySelector('.cam.active');
+        if (!active) return;
+        if (instant) pill.style.transition = 'none';
+        pill.style.width = `${active.offsetWidth}px`;
+        pill.style.height = `${active.offsetHeight}px`;
+        pill.style.transform = `translate(${active.offsetLeft}px, ${active.offsetTop}px)`;
+        if (instant) {
+            pill.offsetHeight;
+            pill.style.transition = '';
+        }
+    };
+
+    movePill(true);
+    if (document.fonts) document.fonts.ready.then(() => movePill(true));
+    window.addEventListener('resize', () => movePill(true));
+
+    new MutationObserver(() => movePill(false)).observe(nav, {
+        attributes: true,
+        subtree: true,
+        attributeFilter: ['class'],
+    });
+}
+
+initSmoothCamSwitcher();
