@@ -1,30 +1,71 @@
-# Crowd Risk Bishkek
+<div align="center">
 
-Real-time crowd crush risk monitoring and early warning system powered by computer vision people counts, crowd density analysis, and flow growth rate.
+<img src="assets/banner.jpg" alt="Bishkek Crowd Pulse Banner" width="100%" />
+
+# 🌆 Bishkek Crowd Pulse
+### Интеллектуальная система мониторинга и прогнозирования рисков скопления людей в Бишкеке
+
+[![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![Pandas](https://img.shields.io/badge/Pandas-150458?style=for-the-badge&logo=pandas&logoColor=white)](https://pandas.pydata.org/)
+[![Leaflet](https://img.shields.io/badge/Leaflet.js-199900?style=for-the-badge&logo=leaflet&logoColor=white)](https://leafletjs.com/)
+[![Chart.js](https://img.shields.io/badge/Chart.js-FF6384?style=for-the-badge&logo=chartdotjs&logoColor=white)](https://www.chartjs.org/)
+
+*Аналитика плотности потоков • Интерактивная карта камер • Расчёт пиковых рисков в реальном времени*
+
+</div>
 
 ---
 
-## Features
+## 🎯 О проекте
 
-* **Per-Second Risk Scoring (0–100):** Evaluates current crowd density (people per m²), deviation from location baselines, and rapid surges over a configurable time window.
-* **Location-Specific Thresholds:** Built-in density profiles for public squares (`square`), stadiums (`stadium`), transit stops (`stop`), and narrow alleys (`alley`).
-* **Children Mode (`children`):** Automatically lowers the critical density limit by 30% (`CHILD_FACTOR = 0.7`) when children are present.
-* **FastAPI REST API:** Lightweight, fast endpoints with built-in interactive Swagger documentation (`/docs`).
-* **Web Dashboard:** Interactive UI for adjusting zone parameters and visualizing risk dynamics in real time.
+**Bishkek Crowd Pulse** — это веб-платформа для мониторинга городской безопасности и предотвращения опасных скоплений людей в ключевых точках Бишкека. Система анализирует параметры толпы с помощью ML-модуля, автоматически оценивает уровень угрозы и визуализирует обстановку на интерактивной карте города.
+
+### Почему это важно?
+В часы пик, во время массовых мероприятий или на оживлённых рынках критическая плотность людей возникает за считанные минуты. Платформа помогает городским службам, организаторам и операторам видеть горячие точки заранее и принимать решения на основе данных, а не вслепую.
 
 ---
 
-## Project Structure
+## ✨ Ключевые возможности
+
+* **🗺️ Интерактивная карта Бишкека (Leaflet + OpenStreetMap)** — отображает активные камеры с динамической цветовой индикацией статуса риска:
+  * 🔴 **Критический уровень** — высокая плотность, требуется немедленное внимание.
+  * 🟠 **Повышенный уровень** — активный рост потока, риск перегрузки зоны.
+  * 🟡 **Умеренный уровень** — штатная загруженность под наблюдением.
+* **📊 Живая аналитика и графики (Chart.js)** — клик по любому маркеру на карте плавно переключает камеру и мгновенно подгружает параметры потока, динамику плотности и пиковый индекс риска.
+* **🧠 Модуль оценки рисков (`ml/risk.py`)** — рассчитывает показатели загруженности и пиковые значения на базе датасетов потоков с использованием `Pandas`.
+* **⚡ Высокопроизводительный бэкенд (FastAPI)** — асинхронное REST API, встроенная раздача фронтенда и настроенный CORS для бесшовной работы.
+
+---
+
+## 📍 Зоны мониторинга в Бишкеке
+
+| Локация | Описание точки | Статус |
+| :--- | :--- | :---: |
+| **Площадь Ала-Тоо** | Центральная площадь, массовые мероприятия | 🟢 Активна |
+| **Ошский базар** | Высокоплотная торговая зона | 🟢 Активна |
+| **ЦУМ «Айчурек»** | Центральный торговый узел и перекрёсток | 🟢 Активна |
+| **Стадион им. Д. Омурзакова** | Спортивные матчи и концерты | 🟢 Активна |
+| **Бульвар Эркиндик** | Прогулочная зона и пешеходные потоки | 🟢 Активна |
+| **Бишкек Парк** | Торгово-развлекательный центр | 🟢 Активна |
+
+---
+
+## 🏗️ Архитектура и структура проекта
 
 ```text
-crowd-risk-bishkek/
-├── main.py              # FastAPI backend server and API routes
-├── index.html           # Web dashboard for risk visualization
-├── requirements.txt     # Python dependencies
-├── .gitignore           # Git ignore rules
-└── ml/
-    ├── risk.py          # Density, growth rate, and risk index calculation logic
-    ├── crowd1.json      # Raw people count data (stream 1)
-    ├── crowd2.json      # Raw people count data (stream 2)
-    ├── crowd3.json      # Raw people count data (stream 3)
-    └── crowd3_risk.json # Reference calculation output for validation
+bishkek-crowd-pulse/
+├── assets/
+│   └── banner.jpg          # Обложка репозитория
+├── frontend/               # Клиентская часть (UI/UX)
+│   ├── index.html          # Основная разметка дашборда
+│   ├── style.css           # Стили, адаптивность и анимации переключения камер
+│   └── app.js              # Логика карты Leaflet, графиков Chart.js и запросы к API
+├── ml/                     # Аналитика и данные
+│   ├── risk.py             # Алгоритм расчёта индексов и пиковых рисков
+│   ├── crowd1.json         # Датасет сценария 1
+│   ├── crowd2.json         # Датасет сценария 2
+│   └── crowd3.json         # Датасет сценария 3
+├── main.py                 # Сервер FastAPI, эндпоинты API и раздача статики
+├── requirements.txt        # Список зависимостей Python
+└── README.md               # Документация проекта
