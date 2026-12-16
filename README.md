@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/banner.jpg" alt="Bishkek Crowd Pulse Banner" width="100%" />
+<img src="assets/banner.jpeg" alt="Bishkek Crowd Pulse Banner" width="100%" />
 
 # 🌆 Bishkek Crowd Pulse
 ### Интеллектуальная система мониторинга и прогнозирования рисков скопления людей в Бишкеке
