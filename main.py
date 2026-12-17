@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from ml.risk import analyse, ZONES
 
-app = FastAPI(title="Crowd Risk Bishkek API")
+app = FastAPI(title="Bishkek Crowd Pulse API")
 
 app.add_middleware(
     CORSMiddleware,  # type: ignore
