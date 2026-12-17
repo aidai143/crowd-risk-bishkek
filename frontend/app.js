@@ -1,5 +1,7 @@
 const API = new URLSearchParams(location.search).get('api')
-    || (location.protocol === 'file:' || location.port !== '8000' ? 'http://127.0.0.1:8000' : '');
+    || (location.protocol === 'file:'
+        || (['localhost', '127.0.0.1'].includes(location.hostname) && location.port !== '8000')
+        ? 'http://127.0.0.1:8000' : '');
 
 const HIGH = 70;
 const MID = 40;
